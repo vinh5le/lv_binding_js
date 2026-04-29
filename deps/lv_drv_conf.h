@@ -629,13 +629,19 @@
  *  Wayland drivers (monitor, mouse, keyboard, touchscreen)
  *---------------------------------------*/
 #ifndef USE_WAYLAND
-#  define USE_WAYLAND       0
+#  define USE_WAYLAND       1
 #endif
 
 #if USE_WAYLAND
-#  define WAYLAND_HOR_RES      480
-#  define WAYLAND_VER_RES      320
-#  define WAYLAND_SURF_TITLE   "LVGL"
+#  define WAYLAND_HOR_RES      1024
+#  define WAYLAND_VER_RES      600
+#  define WAYLAND_SURF_TITLE   "Calculator"
+#  ifndef LV_WAYLAND_WL_SHELL
+#    define LV_WAYLAND_WL_SHELL 0
+#  endif
+#  ifndef LV_WAYLAND_XDG_SHELL
+#    define LV_WAYLAND_XDG_SHELL 1
+#  endif
 #endif
 
 /*----------------
@@ -762,7 +768,7 @@
  *  Linux frame buffer device (/dev/fbx)
  *-----------------------------------------*/
 #ifndef USE_FBDEV
-#  define USE_FBDEV           1
+#  define USE_FBDEV           0
 #endif
 
 #if USE_FBDEV

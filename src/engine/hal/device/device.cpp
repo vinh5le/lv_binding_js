@@ -1,41 +1,45 @@
 #include "./device.hpp"
 
-#define DISP_BUF_SIZE (1024 * 600)
+#include <cstdlib>
 
 void hal_init () {
     /*LittlevGL init*/
     lv_init();
 
-    /*Linux frame buffer device init*/
-    fbdev_init();
+    lv_wayland_init();
 
-    /*A small buffer for LittlevGL to draw the screen's content*/
-    static lv_color_t buf[DISP_BUF_SIZE];
+    lv_coord_t hor_res = 1024;
+    lv_coord_t ver_res = 600;
+    lv_wayland_get_output_size(&hor_res, &ver_res);
 
-    /*Initialize a descriptor for the buffer*/
-    static lv_disp_draw_buf_t disp_buf;
-    lv_disp_draw_buf_init(&disp_buf, buf, NULL, DISP_BUF_SIZE);
+    const char * app_id = getenv("LVGLJS_WAYLAND_APP_ID");
+    if (app_id == NULL || app_id[0] == '\0') {
+        app_id = "com.atlas.app.calculator";
+    }
 
-    /*Initialize and register a display driver*/
-    static lv_disp_drv_t disp_drv;
-    lv_disp_drv_init(&disp_drv);
-    disp_drv.draw_buf   = &disp_buf;
-    disp_drv.flush_cb   = fbdev_flush;
-    disp_drv.hor_res    = 1024;
-    disp_drv.ver_res    = 600;
-    lv_disp_drv_register(&disp_drv);
+    lv_disp_t * disp = lv_wayland_create_window(hor_res, ver_res, (char *)app_id, NULL);
+    if (disp == NULL) {
+        LV_LOG_ERROR("failed to create Wayland window");
+        return;
+    }
 
-	/* Linux input device init */
-    evdev_init();
-	
-    /* Initialize and register a display input driver */
-    static lv_indev_drv_t indev_drv;
-    lv_indev_drv_init(&indev_drv);      /*Basic initialization*/
+    lv_wayland_window_set_fullscreen(disp, true);
 
-    indev_drv.type = LV_INDEV_TYPE_POINTER;
-    indev_drv.read_cb = evdev_read;   //lv_gesture_dir_t lv_indev_get_gesture_dir(const lv_indev_t * indev)
-    lv_indev_t * my_indev = lv_indev_drv_register(&indev_drv);
-};
+    lv_theme_t * th = lv_theme_default_init(disp,
+                                            lv_palette_main(LV_PALETTE_BLUE),
+                                            lv_palette_main(LV_PALETTE_RED),
+                                            LV_THEME_DEFAULT_DARK,
+                                            LV_FONT_DEFAULT);
+    lv_disp_set_theme(disp, th);
+
+    lv_group_t * group = lv_group_create();
+    lv_group_set_default(group);
+
+    lv_indev_t * keyboard = lv_wayland_get_keyboard(disp);
+    if (keyboard != NULL) {
+        lv_indev_set_group(keyboard, group);
+    }
+}
 
 uint32_t custom_tick_get(void)
 {

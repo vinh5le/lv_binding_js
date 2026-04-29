@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.16)
 
 project(lvgljs LANGUAGES C CXX)
 
+find_package(PkgConfig REQUIRED)
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(LV_CONF_PATH ${CMAKE_CURRENT_SOURCE_DIR}/deps/lv_conf.h CACHE INTERNAL "LV_CONF_PATH")
 
@@ -85,14 +87,73 @@ if(${CMAKE_BUILD_TYPE} MATCHES Simulator)
 else()
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3 -Wall -std=c++14")
     add_definitions(-DIS_DEVICE)
+    pkg_check_modules(WAYLAND_CLIENT REQUIRED wayland-client)
+    pkg_check_modules(WAYLAND_CURSOR REQUIRED wayland-cursor)
+    pkg_check_modules(XKBCOMMON REQUIRED xkbcommon)
+    pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols)
+    find_program(WAYLAND_SCANNER_EXECUTABLE NAMES wayland-scanner REQUIRED)
+    pkg_get_variable(WAYLAND_PROTOCOLS_BASE wayland-protocols pkgdatadir)
+
+    set(WAYLAND_PROTOCOLS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/deps/lv_drivers/wayland/protocols)
+    file(MAKE_DIRECTORY ${WAYLAND_PROTOCOLS_DIR})
+
+    set(WAYLAND_XDG_SHELL_HEADER ${WAYLAND_PROTOCOLS_DIR}/wayland-xdg-shell-client-protocol.h)
+    set(WAYLAND_XDG_SHELL_CODE ${WAYLAND_PROTOCOLS_DIR}/wayland-xdg-shell-client-protocol.c)
+
+    add_custom_command(
+        OUTPUT ${WAYLAND_XDG_SHELL_HEADER}
+        COMMAND ${WAYLAND_SCANNER_EXECUTABLE} client-header
+                ${WAYLAND_PROTOCOLS_BASE}/stable/xdg-shell/xdg-shell.xml
+                ${WAYLAND_XDG_SHELL_HEADER}
+        DEPENDS ${WAYLAND_PROTOCOLS_BASE}/stable/xdg-shell/xdg-shell.xml
+        VERBATIM
+    )
+
+    add_custom_command(
+        OUTPUT ${WAYLAND_XDG_SHELL_CODE}
+        COMMAND ${WAYLAND_SCANNER_EXECUTABLE} private-code
+                ${WAYLAND_PROTOCOLS_BASE}/stable/xdg-shell/xdg-shell.xml
+                ${WAYLAND_XDG_SHELL_CODE}
+        DEPENDS ${WAYLAND_PROTOCOLS_BASE}/stable/xdg-shell/xdg-shell.xml ${WAYLAND_XDG_SHELL_HEADER}
+        VERBATIM
+    )
+
+    add_custom_target(wayland_protocols ALL
+        DEPENDS ${WAYLAND_XDG_SHELL_HEADER} ${WAYLAND_XDG_SHELL_CODE}
+    )
+
     target_sources(lvgljs PRIVATE
+        ${WAYLAND_XDG_SHELL_CODE}
         src/engine/hal/device/device.cpp
+    )
+
+    target_include_directories(lvgljs PUBLIC
+        ${WAYLAND_CLIENT_INCLUDE_DIRS}
+        ${WAYLAND_CURSOR_INCLUDE_DIRS}
+        ${XKBCOMMON_INCLUDE_DIRS}
+        ${WAYLAND_PROTOCOLS_DIR}
+    )
+
+    target_link_directories(lvgljs PUBLIC
+        ${WAYLAND_CLIENT_LIBRARY_DIRS}
+        ${WAYLAND_CURSOR_LIBRARY_DIRS}
+        ${XKBCOMMON_LIBRARY_DIRS}
+    )
+
+    target_link_libraries(lvgljs PUBLIC
+        ${WAYLAND_CLIENT_LIBRARIES}
+        ${WAYLAND_CURSOR_LIBRARIES}
+        ${XKBCOMMON_LIBRARIES}
     )
 endif()
 
 add_subdirectory(deps/txiki EXCLUDE_FROM_ALL)
 add_subdirectory(deps/lvgl EXCLUDE_FROM_ALL)
 add_subdirectory(deps/lv_drivers EXCLUDE_FROM_ALL)
+
+if(TARGET wayland_protocols)
+    add_dependencies(lv_drivers wayland_protocols)
+endif()
 
 target_include_directories(lvgljs PUBLIC
     ${LVGL_PATH}
